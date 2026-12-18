@@ -32,7 +32,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'ownerUid', 'name', 'initials', 'city', 'title', 'bio', 'services', 'tags',
           'availability', 'rateBoarding', 'rateWalking', 'isPublic', 'intro', 'introPath', 'profilePhotoName', 'profilePhotoPath',
-          'availableFrom', 'availableTo', 'createdAt', 'updatedAt'
+          'availableFrom', 'availableTo', 'createdAt', 'updatedAt', 'reviewCount', 'ratingAverage'
         ]);
       allow update: if signedIn()
         && request.auth.uid == uid

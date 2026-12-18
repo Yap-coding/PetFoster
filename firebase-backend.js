@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { getFirestore, collection, doc, getDoc, getDocs, query, where, setDoc, addDoc, orderBy, limit } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js";
@@ -55,6 +55,24 @@ export async function createFirebaseBackend(config) {
     },
     async signIn(email, password) {
       const result = await signInWithEmailAndPassword(auth, email, password);
+      return { uid: result.user.uid, displayName: result.user.displayName || result.user.email, email: result.user.email };
+    },
+    async signInWithGoogle() {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const result = await signInWithPopup(auth, provider);
+      const profileRef = doc(db, "publicProfiles", result.user.uid);
+      const profileSnap = await getDoc(profileRef);
+      if (!profileSnap.exists()) {
+        const name = result.user.displayName || result.user.email || "PetFoster member";
+        await setDoc(profileRef, {
+          ownerUid: result.user.uid,
+          name: name,
+          initials: name.trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join("").toUpperCase(),
+          city: "Sibu, Sarawak", services: [], tags: [], bio: "", availability: "", isPublic: false,
+          reviewCount: 0, ratingAverage: 0, createdAt: new Date().toISOString()
+        });
+      }
       return { uid: result.user.uid, displayName: result.user.displayName || result.user.email, email: result.user.email };
     },
     async signUp(name, email, password) {
