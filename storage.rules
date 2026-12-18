@@ -1,0 +1,40 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function validRequestCollection(collectionName) {
+      return collectionName in ['boardingRequests', 'fosterApplications', 'walkingRequests'];
+    }
+
+    function isRequestParticipant(collectionName, requestId) {
+      return signedIn()
+        && validRequestCollection(collectionName)
+        && firestore.exists(/databases/(default)/documents/$(collectionName)/$(requestId))
+        && request.auth.uid in firestore.get(/databases/(default)/documents/$(collectionName)/$(requestId)).data.participantUids;
+    }
+
+    match /profileMedia/{uid}/{fileName} {
+      allow read: if (firestore.exists(/databases/(default)/documents/publicProfiles/$(uid))
+          && firestore.get(/databases/(default)/documents/publicProfiles/$(uid)).data.isPublic == true)
+        || (signedIn() && request.auth.uid == uid);
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && ((request.resource.contentType.matches('video/.*') && request.resource.size < 60 * 1024 * 1024)
+          || (request.resource.contentType.matches('image/.*') && request.resource.size < 8 * 1024 * 1024));
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /careMedia/{collectionName}/{requestId}/{uid}/{fileName} {
+      allow read: if isRequestParticipant(collectionName, requestId);
+      allow create, update: if isRequestParticipant(collectionName, requestId)
+        && request.auth.uid == uid
+        && request.resource.size < 25 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+          || request.resource.contentType.matches('video/.*'));
+      allow delete: if isRequestParticipant(collectionName, requestId) && request.auth.uid == uid;
+    }
+  }
+}
