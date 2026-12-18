@@ -23,8 +23,8 @@ service cloud.firestore {
     }
 
     match /publicProfiles/{uid} {
-      allow get: if (signedIn() && request.auth.uid == uid)
-        || (resource != null && resource.data.isPublic == true);
+      // Users must be able to read their own profile even before the document exists.
+      allow get: if signedIn() && request.auth.uid == uid;
       allow list: if resource.data.isPublic == true;
       allow create: if signedIn()
         && request.auth.uid == uid
