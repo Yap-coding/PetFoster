@@ -64,7 +64,10 @@ service cloud.firestore {
     }
 
     match /{kind}/{requestId} {
-      allow get, list: if validRequestCollection(kind) && isParticipant(resource.data);
+      allow get, list: if signedIn()
+        && validRequestCollection(kind)
+        && resource.data.participantUids is list
+        && request.auth.uid in resource.data.participantUids;
       allow create: if signedIn()
         && validRequestCollection(kind)
         && kind == 'walkingRequests'
