@@ -154,13 +154,17 @@ export async function createFirebaseBackend(config) {
       const uid = user.uid;
       const out = [];
       for (const pair of Object.entries(collectionFor)) {
-        const snap = await getDocs(query(collection(db, pair[1]), where("participantUids", "array-contains", uid)));
+        let snap;
+        try { snap = await getDocs(query(collection(db, pair[1]), where("participantUids", "array-contains", uid))); }
+        catch (error) { console.error("Firebase request query failed for " + pair[1] + ":", error); throw error; }
         for (const document of snap.docs) {
           const requestRef = doc(db, pair[1], document.id);
           const data = document.data();
           const request = Object.assign({ id: document.id, kind: pair[0] }, data, { startDate: toIso(data.startDate), endDate: toIso(data.endDate), walkDate: toIso(data.walkDate), checkedInAt: toIso(data.checkedInAt), checkedOutAt: toIso(data.checkedOutAt) });
-          request.updates = await loadChildren(requestRef, "updates");
-          request.milestones = await loadChildren(requestRef, "milestones");
+          try { request.updates = await loadChildren(requestRef, "updates"); }
+          catch (error) { console.error("Firebase care updates read failed for " + pair[1] + ":", error); throw error; }
+          try { request.milestones = await loadChildren(requestRef, "milestones"); }
+          catch (error) { console.error("Firebase placement milestones read failed for " + pair[1] + ":", error); throw error; }
           out.push(request);
         }
       }
