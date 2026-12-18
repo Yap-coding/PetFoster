@@ -2,6 +2,7 @@ import { firebaseConfig, firebaseEnabled } from "./firebase-config.js";
 
 const app = document.querySelector("#app");
 const toastEl = document.querySelector("#toast");
+const firebaseSignInHost = "petfoster-4be7b.firebaseapp.com";
 const SERVICE = {
   boarding: { label: "Home boarding", icon: "⌂" },
   fostering: { label: "Long-term fostering", icon: "♡" },
@@ -533,7 +534,13 @@ document.addEventListener("click", async function (event) {
   if (action === "auth-open") { state.authMode = "signin"; openModal("auth"); return; }
   if (action === "auth-toggle") { state.authMode = state.authMode === "signin" ? "signup" : "signin"; render(); return; }
   if (action === "google-signin") {
-    try { await backend.signInWithGoogle(); state.modal = ""; await refresh(); showToast("Signed in with Google."); }
+    try {
+      if (location.hostname !== firebaseSignInHost) {
+        window.location.assign("https://" + firebaseSignInHost + "/?startGoogleSignIn=1");
+        return;
+      }
+      await backend.signInWithGoogle(); state.modal = ""; await refresh(); showToast("Signed in with Google.");
+    }
     catch (error) { console.error(error); showToast(error.message || "Google sign-in failed."); }
     return;
   }
@@ -576,9 +583,20 @@ async function initialize() {
   app.innerHTML = '<div class="loading"><div><div class="spinner"></div>Opening PetFoster…</div></div>';
   if (firebaseEnabled) {
     try {
-      const module = await import("./firebase-backend.js?v=care-request-diagnostic-3");
+      const module = await import("./firebase-backend.js?v=github-pages-auth-1");
       backend = await module.createFirebaseBackend(firebaseConfig);
     } catch (error) { console.error(error); showToast("Cloud connection could not start. Check the Firebase configuration."); }
+  }
+  const startGoogleSignIn = location.hostname === firebaseSignInHost
+    && new URLSearchParams(location.search).get("startGoogleSignIn") === "1";
+  if (startGoogleSignIn && backend) {
+    const cleanUrl = new URL(location.href);
+    cleanUrl.searchParams.delete("startGoogleSignIn");
+    history.replaceState(null, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    try {
+      const user = await backend.getUser();
+      if (!user) { await backend.signInWithGoogle(); return; }
+    } catch (error) { console.error(error); showToast(error.message || "Google sign-in failed."); }
   }
   await refresh();
 }
