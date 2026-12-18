@@ -5,12 +5,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isParticipant(data) {
-      return signedIn()
-        && data.participantUids is list
-        && request.auth.uid in data.participantUids;
-    }
-
     function validRequestCollection(kind) {
       return kind in ['boardingRequests', 'fosterApplications', 'walkingRequests'];
     }
@@ -63,14 +57,29 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
 
-    match /{kind}/{requestId} {
-      allow get, list: if signedIn()
-        && validRequestCollection(kind)
-        && resource.data.participantUids is list
-        && request.auth.uid in resource.data.participantUids;
+    match /boardingRequests/{requestId} {
+      allow get, list: if signedIn() && request.auth.uid in resource.data.participantUids;
+      allow create, update, delete: if false;
+      match /{childCollection}/{childId} {
+        allow read: if childCollection in ['updates', 'milestones']
+          && requestIsShared('boardingRequests', requestId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /fosterApplications/{requestId} {
+      allow get, list: if signedIn() && request.auth.uid in resource.data.participantUids;
+      allow create, update, delete: if false;
+      match /{childCollection}/{childId} {
+        allow read: if childCollection in ['updates', 'milestones']
+          && requestIsShared('fosterApplications', requestId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /walkingRequests/{requestId} {
+      allow get, list: if signedIn() && request.auth.uid in resource.data.participantUids;
       allow create: if signedIn()
-        && validRequestCollection(kind)
-        && kind == 'walkingRequests'
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.participantUids is list
         && request.auth.uid in request.resource.data.participantUids
@@ -82,10 +91,9 @@ service cloud.firestore {
         ])
         && request.resource.data.kind == 'walking';
       allow update, delete: if false;
-
       match /{childCollection}/{childId} {
         allow read: if childCollection in ['updates', 'milestones']
-          && requestIsShared(kind, requestId);
+          && requestIsShared('walkingRequests', requestId);
         allow create, update, delete: if false;
       }
     }
