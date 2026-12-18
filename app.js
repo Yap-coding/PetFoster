@@ -405,8 +405,15 @@ function viewMarkup() {
 }
 function render() { app.innerHTML = viewMarkup(); }
 async function refresh() {
-  state.user = await backend.getUser(); state.profiles = await backend.getProfiles(); state.requests = await backend.getRequests();
-  state.pets = await backend.getPets(); state.profile = await backend.getProfile();
+  const load = async function (name, getter, fallback) {
+    try { return await getter(); }
+    catch (error) { console.error("Firebase refresh failed at " + name + ":", error); showToast("Could not load " + name + " from Firebase."); return fallback; }
+  };
+  state.user = await load("account", function () { return backend.getUser(); }, null);
+  state.profiles = await load("caregiver profiles", function () { return backend.getProfiles(); }, []);
+  state.requests = await load("care requests", function () { return backend.getRequests(); }, []);
+  state.pets = await load("pet profiles", function () { return backend.getPets(); }, []);
+  state.profile = await load("your profile", function () { return backend.getProfile(); }, null);
   render();
 }
 function applyCalendarBounds() {
