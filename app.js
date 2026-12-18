@@ -2,7 +2,6 @@ import { firebaseConfig, firebaseEnabled } from "./firebase-config.js";
 
 const app = document.querySelector("#app");
 const toastEl = document.querySelector("#toast");
-const firebaseSignInHost = "petfoster-4be7b.firebaseapp.com";
 const SERVICE = {
   boarding: { label: "Home boarding", icon: "⌂" },
   fostering: { label: "Long-term fostering", icon: "♡" },
@@ -181,7 +180,7 @@ class DemoBackend {
 
 const state = {
   view: "explore", service: "all", role: "owner", profiles: [], requests: [], pets: [], profile: null, user: null,
-  modal: "", modalKind: "boarding", modalProvider: "", modalId: "", selectedPlacement: "", query: "", authMode: "signin"
+  modal: "", modalKind: "boarding", modalProvider: "", modalId: "", selectedPlacement: "", query: "", authMode: "signin", accountMenuOpen: false
 };
 let backend = new DemoBackend();
 function profileById(id) { return state.profiles.find(function (p) { return p.id === id; }) || { id: id, name: "Caregiver", city: "Sibu, Sarawak" }; }
@@ -204,8 +203,11 @@ function navMarkup() {
     owner: state.role === "owner" ? "selected" : "", host: state.role === "host" ? "selected" : "",
     coadopter: state.role === "coadopter" ? "selected" : "", walker: state.role === "walker" ? "selected" : ""
   });
-  const account = state.user ? h('<button class="avatar-button" data-action="signout" title="Sign out">{{initial}}</button>', { initial: esc(initials(state.user.displayName)) }) :
-    '<button class="btn btn-quiet btn-small" data-action="auth-open">Sign in</button>';
+  const account = state.user ? h('<div class="account-control"><button class="avatar-button" data-action="account-menu" title="Account menu" aria-label="Account menu" aria-expanded="{{expanded}}">{{photo}}</button>{{menu}}</div>', {
+    expanded: state.accountMenuOpen ? "true" : "false",
+    photo: state.user.photoURL ? '<img src="' + esc(state.user.photoURL) + '" alt="">' : esc(initials(state.user.displayName)),
+    menu: state.accountMenuOpen ? h('<div class="account-dropdown" role="menu"><div class="account-menu-user"><strong>{{name}}</strong><small>{{email}}</small></div><button role="menuitem" data-action="change-account">Change to other account</button><button role="menuitem" class="account-logout" data-action="signout">Log out</button></div>', { name: esc(state.user.displayName), email: esc(state.user.email || "") }) : ""
+  }) : '<button class="btn btn-quiet btn-small" data-action="auth-open">Sign in</button>';
   return '<header class="topbar"><div class="topbar-inner"><a class="brand" href="#" data-view="explore"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.1a4.2 4.2 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M6.5 12h3l1.4-2.3 2.2 4.6 1.4-2.3h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Pet<em>Foster</em></span></a><nav class="main-nav" id="main-nav">' + navLinks + '</nav><div class="top-actions">' + roles + account + '<button class="mobile-menu" data-action="menu" aria-label="Open menu">☰</button></div></div></header>';
 }
 function coverCard(profile, i, kind) {
@@ -522,6 +524,7 @@ async function submit(form, type) {
 }
 
 document.addEventListener("click", async function (event) {
+  if (state.accountMenuOpen && !event.target.closest(".account-control")) { state.accountMenuOpen = false; render(); }
   const view = event.target.closest("[data-view]");
   if (view) { state.view = view.dataset.view; state.modal = ""; render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   const filter = event.target.closest("[data-service]");
@@ -529,22 +532,24 @@ document.addEventListener("click", async function (event) {
   const el = event.target.closest("[data-action]");
   if (!el) return;
   const action = el.dataset.action;
+  if (action === "account-menu") { state.accountMenuOpen = !state.accountMenuOpen; render(); return; }
   if (action === "menu") { document.querySelector("#main-nav")?.classList.toggle("open"); return; }
   if (action === "modal-close" || (action === "backdrop" && event.target === el)) { state.modal = ""; render(); return; }
   if (action === "auth-open") { state.authMode = "signin"; openModal("auth"); return; }
   if (action === "auth-toggle") { state.authMode = state.authMode === "signin" ? "signup" : "signin"; render(); return; }
   if (action === "google-signin") {
-    try {
-      if (location.hostname !== firebaseSignInHost) {
-        window.location.assign("https://" + firebaseSignInHost + "/?startGoogleSignIn=1");
-        return;
-      }
-      await backend.signInWithGoogle(); state.modal = ""; await refresh(); showToast("Signed in with Google.");
-    }
+    try { await backend.signInWithGoogle(); state.modal = ""; await refresh(); showToast("Signed in with Google."); }
     catch (error) { console.error(error); showToast(error.message || "Google sign-in failed."); }
     return;
   }
-  if (action === "signout") { await backend.signOut(); await refresh(); showToast("Signed out."); return; }
+  if (action === "signout") { state.accountMenuOpen = false; await backend.signOut(); await refresh(); showToast("Signed out."); return; }
+  if (action === "change-account") {
+    state.accountMenuOpen = false;
+    render();
+    try { await backend.signInWithGoogle(); await refresh(); showToast("Switched Google account."); }
+    catch (error) { console.error(error); showToast(error.message || "Could not switch Google account."); }
+    return;
+  }
   if (action === "request") { if (firebaseEnabled && !state.user) { state.authMode = "signin"; openModal("auth"); return; } openModal("request", { modalKind: el.dataset.kind, modalProvider: el.dataset.provider }); return; }
   if (action === "request-open") { if (firebaseEnabled && !state.user) { state.authMode = "signin"; openModal("auth"); return; } openModal("request", { modalKind: el.dataset.kind || (state.service !== "all" ? state.service : "boarding"), modalProvider: "" }); return; }
   if (action === "pet-open") { openModal("pet"); return; }
@@ -583,20 +588,9 @@ async function initialize() {
   app.innerHTML = '<div class="loading"><div><div class="spinner"></div>Opening PetFoster…</div></div>';
   if (firebaseEnabled) {
     try {
-      const module = await import("./firebase-backend.js?v=github-pages-auth-1");
+      const module = await import("./firebase-backend.js?v=account-menu-1");
       backend = await module.createFirebaseBackend(firebaseConfig);
     } catch (error) { console.error(error); showToast("Cloud connection could not start. Check the Firebase configuration."); }
-  }
-  const startGoogleSignIn = location.hostname === firebaseSignInHost
-    && new URLSearchParams(location.search).get("startGoogleSignIn") === "1";
-  if (startGoogleSignIn && backend) {
-    const cleanUrl = new URL(location.href);
-    cleanUrl.searchParams.delete("startGoogleSignIn");
-    history.replaceState(null, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
-    try {
-      const user = await backend.getUser();
-      if (!user) { await backend.signInWithGoogle(); return; }
-    } catch (error) { console.error(error); showToast(error.message || "Google sign-in failed."); }
   }
   await refresh();
 }
