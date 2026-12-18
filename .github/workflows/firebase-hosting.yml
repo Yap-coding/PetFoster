@@ -27,3 +27,5 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-key.json"
           GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-key.json" firebase deploy --only hosting --project petfoster-4be7b --non-interactive
           rm -f "$RUNNER_TEMP/firebase-key.json"
+
+
