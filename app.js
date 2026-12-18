@@ -576,7 +576,7 @@ async function initialize() {
   app.innerHTML = '<div class="loading"><div><div class="spinner"></div>Opening PetFoster…</div></div>';
   if (firebaseEnabled) {
     try {
-      const module = await import("./firebase-backend.js");
+      const module = await import("./firebase-backend.js?v=oauth-redirect-2");
       backend = await module.createFirebaseBackend(firebaseConfig);
     } catch (error) { console.error(error); showToast("Cloud connection could not start. Check the Firebase configuration."); }
   }
